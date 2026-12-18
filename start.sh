@@ -498,6 +498,17 @@ if (( ATTIC_ACTIVE[1] == 1 )); then
 fi
 
 cmd1="tf-dsv41 follow /model /assets"
+# Forward the operator GLP flags to rank 1 as well: glp_agree requires both ranks to hold the
+# same vector, site and strength (a missing --glp on rank 1 makes the pair refuse: GlpMismatch).
+GLP_ARGS=()
+for ((i = 1; i <= $#; i++)); do
+  arg="${!i}"
+  case "$arg" in
+    --glp|--glp-alpha) j=$((i + 1)); GLP_ARGS+=("$arg" "${!j}"); i=$((i + 1)) ;;
+    --glp=*|--glp-alpha=*) GLP_ARGS+=("$arg") ;;
+  esac
+done
+if (( ${#GLP_ARGS[@]} )); then cmd1="$cmd1 ${GLP_ARGS[*]}"; fi
 remote="mkdir -p $WORKER_PREPARED_DIR $WORKER_SESSIONS_DIR $WORKER_RUNTIME_CACHE_DIR && \
   docker run -d --name $CONTAINER_NAME $RUN_ARGS $SECCOMP_ARG_WORKER \
     -v $WORKER_MODEL_DIR:/model:ro \
