@@ -956,7 +956,7 @@ index a5cb0cda..faa2a7b0 100644
  
  pub fn lookup(name: []const u8) ?[5]@import("../limits.zig").Usage {
 diff --git a/zig/src/core/contract/registry_joins.zig b/zig/src/core/contract/registry_joins.zig
-index 91a02286..ac6d6267 100644
+index c91748ce..b4b395fe 100644
 --- a/zig/src/core/contract/registry_joins.zig
 +++ b/zig/src/core/contract/registry_joins.zig
 @@ -249,7 +249,8 @@ pub const all_cuda = @import("qmmf_prompt_records.zig").records ++
@@ -966,7 +966,7 @@ index 91a02286..ac6d6267 100644
 -        @import("dsv41_pending_2.zig").records,
 +        @import("dsv41_pending_2.zig").records ++
 +        @import("glp_cuda_records.zig").records,
- );
+ ) ++ registry.dsv41_1214;
  
  test {
 @@ -282,6 +283,7 @@ test {
@@ -3478,7 +3478,7 @@ index e554bdd6..d01ea912 100644
  }
  pub fn main(init: std.process.Init) !void {
 diff --git a/zig/src/families/deepseek_v41/cuda_model.zig b/zig/src/families/deepseek_v41/cuda_model.zig
-index 6813558b..c283fe5e 100644
+index d1d7c534..8d973df0 100644
 --- a/zig/src/families/deepseek_v41/cuda_model.zig
 +++ b/zig/src/families/deepseek_v41/cuda_model.zig
 @@ -36,6 +36,7 @@ const l2pf_mod = @import("l2pf.zig");
@@ -4748,7 +4748,7 @@ index 00000000..e9de594b
 +    try testing.expectEqual(@as(u64, 2 * 8 * 4), fresh.sizes.get(dirs_role).?);
 +}
 diff --git a/zig/src/families/deepseek_v41/kernels.zig b/zig/src/families/deepseek_v41/kernels.zig
-index 39b8e5f3..7b27a4d6 100644
+index f80667a9..1d19c205 100644
 --- a/zig/src/families/deepseek_v41/kernels.zig
 +++ b/zig/src/families/deepseek_v41/kernels.zig
 @@ -13,6 +13,8 @@ pub const release = @import("kernels_release.zig");
@@ -4772,26 +4772,26 @@ index 39b8e5f3..7b27a4d6 100644
  
  fn env(name: [:0]const u8) ?[]const u8 {
      return @import("sys").environment.Process.get(.{}, name);
-@@ -94,6 +101,9 @@ pub const Kernels = struct {
-     sms: usize,
+@@ -95,6 +102,9 @@ pub const Kernels = struct {
      rel: ?Release = null,
      plain_blas: ?*plain_blas.PlainBlas = null,
+     pfd_fp8_scratch: ?*ops.PfdFp8Scratch = null,
 +    /// glp.cu's module and functions: null until `loadGlp` (an unsteered server never loads them)
 +    glp_mod: ?cuda.Module = null,
 +    glp_fns: ?glp.Functions = null,
  
      /// Loads every module and resolves every instance the launches can use.
      pub fn load(ctx: *const cuda.Context) !Kernels {
-@@ -103,6 +113,8 @@ pub const Kernels = struct {
-         var k: Kernels = undefined;
+@@ -105,6 +115,8 @@ pub const Kernels = struct {
          k.rel = null;
          k.plain_blas = null;
+         k.pfd_fp8_scratch = null;
 +        k.glp_mod = null;
 +        k.glp_fns = null;
          const list = [_][]const u8{ images.exl3_experts, images.x3ld, images.x3pf, images.x3gm, images.linear, images.x3seg, images.dense3, images.attn, images.topk, images.mhc, images.mhc_pf, images.router_gemv, images.pfdense_k8, images.pfdense_k10, images.pfdense_k12, images.pfdense_k16, images.engram_gate, images.l2pace, images.l2pf, images.x3gm_plan, images.topk_keys, images.pointwise, images.kvsplit, images.glue, images.x3gm3, images.pfglue, images.router_glue, images.kv_glue, images.x3ld_epi, images.topk_b };
          comptime std.debug.assert(list.len == @typeInfo(@FieldType(Kernels, "mods")).array.len);
          var loaded: usize = 0;
-@@ -174,9 +186,26 @@ pub const Kernels = struct {
+@@ -178,10 +190,27 @@ pub const Kernels = struct {
          return .{ .f = &k.rel.?.f, .s = s };
      }
  
@@ -4813,12 +4813,13 @@ index 39b8e5f3..7b27a4d6 100644
 +
      pub fn deinit(k: *Kernels) void {
          if (k.plain_blas) |pb| pb.deinit();
+         if (k.pfd_fp8_scratch) |sc| sc.deinit();
          if (k.rel) |*r| r.unload();
 +        if (k.glp_mod) |*m| m.unload();
          if (k.dense.lin2) |*l| l.module.unload();
          for (&k.mods) |*m| m.unload();
      }
-@@ -217,6 +246,9 @@ test {
+@@ -222,6 +251,9 @@ test {
      std.testing.refAllDecls(ops.Functions);
      std.testing.refAllDecls(release);
      std.testing.refAllDecls(release.Ops);
@@ -4828,7 +4829,7 @@ index 39b8e5f3..7b27a4d6 100644
  }
  
  test {
-@@ -228,6 +260,7 @@ test {
+@@ -233,6 +265,7 @@ test {
      _ = release;
      _ = @import("release_split.zig");
      std.testing.refAllDecls(@import("kernels_replay_release.zig"));
@@ -5172,7 +5173,7 @@ index 00000000..ac73c105
 +    try t.expectEqual(@as(usize, 0), solo.clocks);
 +}
 diff --git a/zig/src/families/deepseek_v41/session_protocol.zig b/zig/src/families/deepseek_v41/session_protocol.zig
-index c455ccf9..04da50db 100644
+index cb8fb7d1..5e957848 100644
 --- a/zig/src/families/deepseek_v41/session_protocol.zig
 +++ b/zig/src/families/deepseek_v41/session_protocol.zig
 @@ -12,23 +12,35 @@ pub fn imageWire(images: bool, bias: bool) [2]i64 {
@@ -5258,10 +5259,10 @@ index 0eedfc43..d5efcef1 100644
      const eng = s.engine();
      const eos = s.m.cfg.eos;
 diff --git a/zig/src/families/deepseek_v41/target.zig b/zig/src/families/deepseek_v41/target.zig
-index e1f758c4..7190a69e 100644
+index 8ab00fd4..ce7c4302 100644
 --- a/zig/src/families/deepseek_v41/target.zig
 +++ b/zig/src/families/deepseek_v41/target.zig
-@@ -178,6 +178,7 @@ pub const GpuTarget = struct {
+@@ -232,6 +232,7 @@ pub const GpuTarget = struct {
          const t = self_(p);
          const bits = t.takeFirst(slot);
          if (!available(p, slot)) return error.SlotUnavailable;
@@ -5269,7 +5270,7 @@ index e1f758c4..7190a69e 100644
          if (t.rows) |b| try b.beginPrefill(slot) else if (slot != 0) return error.Slots;
          if (t.f.opts.trace) try @import("layer_hash_forward.zig").begin(t.f, slot, ids);
          _ = t.takeReplayed(slot);
-@@ -189,6 +190,7 @@ pub const GpuTarget = struct {
+@@ -243,6 +244,7 @@ pub const GpuTarget = struct {
          }
          if (t.resume_first) |first| if (t.f.slot.pos == ids.len and t.f.slot.pending == null) {
              if (t.prompt_row != null) return error.LogprobsNoHeadSnapshot;
@@ -5443,7 +5444,7 @@ index 6743847a..3738c62a 100644
          const f = try fake.Fake.start(std.testing.allocator, routes);
          defer f.stop();
 diff --git a/zig/src/server/cli.zig b/zig/src/server/cli.zig
-index feb68ed9..e52baea4 100644
+index 2eb16765..6a712b49 100644
 --- a/zig/src/server/cli.zig
 +++ b/zig/src/server/cli.zig
 @@ -19,6 +19,10 @@ fn servedBy(list: []const []const u8, name: []const u8) bool {
@@ -5457,7 +5458,7 @@ index feb68ed9..e52baea4 100644
  
  /// The CUDA build's own flags and variables (the Metal build refuses them).
  const cuda_build = builtin.os.tag == .linux;
-@@ -201,7 +205,6 @@ pub fn find(name: []const u8) ?Flag {
+@@ -203,7 +207,6 @@ pub fn find(name: []const u8) ?Flag {
      for (flags) |f| if (std.mem.eql(u8, f.name, name)) return f;
      return null;
  }
@@ -5465,7 +5466,7 @@ index feb68ed9..e52baea4 100644
  pub fn fail(u: *Usage, a: Allocator, comptime fmt: []const u8, args: anytype) error{ Usage, OutOfMemory } {
      u.message = try std.fmt.allocPrint(a, fmt, args);
      return error.Usage;
-@@ -303,11 +306,9 @@ pub fn one(a: Allocator, out: *Args, repeated: *Repeated, flag: Flag, value: ?[]
+@@ -305,11 +308,9 @@ pub fn one(a: Allocator, out: *Args, repeated: *Repeated, flag: Flag, value: ?[]
  fn spillWith(u: *Usage, a: Allocator, out: Args) error{ Usage, OutOfMemory }!void {
      if (spills(out) and out.learn and !out.learn_conversations) return fail(u, a, "--spill-gib writes evicted states to the conversation store, which --learn's shared prefixes do not use: use --prompt-cache-disk DIR without --learn-dir, add --learn-conversations, or serve without --learn", .{});
  }
@@ -5477,7 +5478,7 @@ index feb68ed9..e52baea4 100644
  fn spills(args: Args) bool {
      return (args.spill_gib orelse 0) > 0;
  }
-@@ -326,7 +327,6 @@ pub fn gib(u: *Usage, a: Allocator, name: []const u8, v: []const u8) error{ Usag
+@@ -328,7 +329,6 @@ pub fn gib(u: *Usage, a: Allocator, name: []const u8, v: []const u8) error{ Usag
  }
  
  pub const Repeated = struct { alias: std.ArrayList([]const u8) = .empty, priorities: std.ArrayList([]const u8) = .empty, keys: std.ArrayList([]const u8) = .empty, hosts: std.ArrayList([]const u8) = .empty, origins: std.ArrayList([]const u8) = .empty, cors: std.ArrayList([]const u8) = .empty, switches: std.ArrayList([]const u8) = .empty };
@@ -5485,7 +5486,7 @@ index feb68ed9..e52baea4 100644
  fn apply(a: Allocator, out: *Args, name: []const u8, value: ?[]const u8, u: *Usage, repeated: *Repeated) error{ Usage, OutOfMemory }!void {
      const v = value orelse "";
      const is = struct {
-@@ -493,7 +493,10 @@ fn apply(a: Allocator, out: *Args, name: []const u8, value: ?[]const u8, u: *Usa
+@@ -503,7 +503,10 @@ fn apply(a: Allocator, out: *Args, name: []const u8, value: ?[]const u8, u: *Usa
          out.redraw.budget_s = try float(u, a, name, v);
      } else if (is(name, "--short-reply-ratio")) out.redraw.short_ratio = try float(u, a, name, v) else if (is(name, "--short-reply-chars-per-s")) out.redraw.short_chars_per_s = try float(u, a, name, v) else if (is(name, "--silence-redraw-controls")) {
          out.redraw.controls = @import("drama_allow.zig").parse(v) catch return fail(u, a, "argument --silence-redraw-controls: expected comma-separated UTF-8 names without square brackets, or an empty list: '{s}'", .{v});
