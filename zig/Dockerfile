@@ -43,6 +43,11 @@ RUN git init -q /tensorfold && cd /tensorfold && git remote add origin "${TF_REP
 COPY patches-upstream /opt/tf-patches-upstream
 RUN cd /tensorfold && \
     for p in /opt/tf-patches-upstream/*.patch; do [ -e "$p" ] || continue; echo "applying $p"; git apply --check "$p" && git apply "$p" || exit 1; done
+# Custom (non-upstream) patch series, applied after the upstream patches. Files here are local
+# to this fork and keep stable names (no upstream number, so they never collide).
+COPY patches-local /opt/tf-patches-local
+RUN cd /tensorfold && \
+    for p in /opt/tf-patches-local/*.patch; do [ -e "$p" ] || continue; echo "applying $p"; git apply --check "$p" && git apply "$p" || exit 1; done
 
 # Build tp_mailbox.fatbin, dsv41-serve (tensorfold-dsv41 + tf-dsv41), dsv41-assets, and dsv41-engram-pack
 RUN cd /tensorfold && \

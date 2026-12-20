@@ -78,6 +78,7 @@ REF_PATCHES_REV="${REF_PATCHES_REV:-391d677b300d9b53e64f4265a261c0b329ea58e0}"
 image_hash() {
   ( cd "$_cfg_root" || exit 1
     cat zig/patches-upstream/*.patch 2>/dev/null
+    cat zig/patches-local/*.patch 2>/dev/null
     cat zig/Dockerfile
     echo "$TF_REPO $TF_REF zig-$ZIG_VERSION $ZIG_SHA256 $BASE_IMAGE"
   ) | sha256sum | cut -c1-12

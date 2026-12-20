@@ -51,6 +51,8 @@ if [[ $REBUILD -eq 1 || "$built" != "$hash" ]]; then
   cp zig/Dockerfile "$ctx/Dockerfile"
   mkdir -p "$ctx/patches-upstream"
   cp -r zig/patches-upstream/. "$ctx/patches-upstream/" 2>/dev/null || true
+  mkdir -p "$ctx/patches-local"
+  cp -r zig/patches-local/. "$ctx/patches-local/" 2>/dev/null || true
   nocache=(); [[ $REBUILD -eq 1 ]] && nocache=(--no-cache)
   docker build "${nocache[@]}" -t "$IMAGE" -f "$ctx/Dockerfile" \
     --build-arg BASE_IMAGE="$BASE_IMAGE" \
